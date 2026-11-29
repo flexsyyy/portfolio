@@ -1,0 +1,19 @@
+/* Minimal reset the portfolio styles are written against. */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+html {
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+h1,
+h2,
+h3 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+svg {
+  display: block;
+}
