@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { buildCharacter } from "./character";
-import { clamp01, facetGeometry, smoothstep } from "./parts";
+import { clamp01, smoother, smoothstep } from "./parts";
+import { buildTechWall } from "./techwall";
+import { buildWaves } from "./waves";
 
 const Z0 = 6;
 const Z1 = -64;
@@ -45,13 +47,17 @@ export function trailFrame(s: number, side: number, lift: number, out: THREE.Vec
 }
 
 const terrainVertex = /* glsl */ `
+uniform float uFlat;
+uniform float uFloor;
 varying float vH;
 varying vec3 vPos;
 varying float vDist;
 void main() {
   vH = position.y;
   vPos = position;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  // sinks under the wave field when the walk turns towards the skills wall
+  vec3 p = vec3(position.x, mix(position.y, uFloor, uFlat), position.z);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vDist = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -61,6 +67,7 @@ precision highp float;
 uniform float uDensity;
 uniform float uNear;
 uniform float uFar;
+uniform float uFlat;
 varying float vH;
 varying vec3 vPos;
 varying float vDist;
@@ -76,14 +83,24 @@ void main() {
   float major = (m > 1.5 && m < 2.5) ? 1.0 : 0.6;
   float fog = 1.0 - smoothstep(uNear, uFar, vDist);
   vec3 bg = vec3(0.039);
-  gl_FragColor = vec4(mix(bg, vec3(0.93), line * fog * major), 1.0);
+  gl_FragColor = vec4(mix(bg, vec3(0.93), line * fog * major * (1.0 - uFlat)), 1.0);
 }`;
 
-/** The world behind the screen: contour-line terrain, the trail, the skills wall. */
-export function buildWorld(o: { roles: number; mobile: boolean }) {
+/** where the experience trail ends and the skills treadmill begins (walker progress) */
+const TRAIL_END = 0.86 + WALKER_LEAD;
+/** walking pace on the treadmill, in world units per second */
+const PACE = 2.1;
+
+/**
+ * The world behind the screen: contour-line terrain and the trail (experience), then a
+ * black wave field the walker strides through towards the tech-stack wall (skills).
+ */
+export function buildWorld(o: { roles: number; mobile: boolean; skills: { category: string; items: string[] }[] }) {
   const group = new THREE.Group();
   group.visible = false;
   const v = new THREE.Vector3();
+
+  const origin = trailPoint(TRAIL_END, new THREE.Vector3());
 
   const seg = o.mobile ? 150 : 260;
   const geo = new THREE.PlaneGeometry(180, 180, seg, seg);
@@ -91,15 +108,22 @@ export function buildWorld(o: { roles: number; mobile: boolean }) {
   geo.translate(0, 0, -32);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i), pos.getZ(i)));
+  const terrainU = {
+    uDensity: { value: 2.6 },
+    uNear: { value: 30 },
+    uFar: { value: 125 },
+    uFlat: { value: 0 },
+    uFloor: { value: origin.y - 1.5 },
+  };
   const terrain = new THREE.Mesh(
     geo,
-    new THREE.ShaderMaterial({
-      uniforms: { uDensity: { value: 2.6 }, uNear: { value: 30 }, uFar: { value: 125 } },
-      vertexShader: terrainVertex,
-      fragmentShader: terrainFragment,
-    }),
+    new THREE.ShaderMaterial({ uniforms: terrainU, vertexShader: terrainVertex, fragmentShader: terrainFragment }),
   );
+  terrain.frustumCulled = false;
   group.add(terrain);
+
+  const waves = buildWaves(origin, o.mobile);
+  group.add(waves.mesh);
 
   // dotted trail
   const pts: number[] = [];
@@ -109,17 +133,17 @@ export function buildWorld(o: { roles: number; mobile: boolean }) {
   }
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-  group.add(
-    new THREE.Points(
-      trailGeo,
-      new THREE.PointsMaterial({ color: 0xb9a5ff, size: 0.2, sizeAttenuation: true, toneMapped: false }),
-    ),
+  const trail = new THREE.Points(
+    trailGeo,
+    new THREE.PointsMaterial({ color: 0xb9a5ff, size: 0.2, sizeAttenuation: true, toneMapped: false }),
   );
+  group.add(trail);
 
   // one waypoint pin per role, just left of the trail (the camera walks on the right)
   const whiteB = new THREE.MeshBasicMaterial({ color: 0xededed, toneMapped: false, side: THREE.DoubleSide });
   const accentB = new THREE.MeshBasicMaterial({ color: 0xa78bfa, toneMapped: false });
   const gems: THREE.Mesh[] = [];
+  const pins = new THREE.Group();
   for (let i = 0; i < o.roles; i++) {
     trailPoint(0.86 * ((i + 0.6) / o.roles), v);
     const x = v.x - 2.6;
@@ -134,34 +158,19 @@ export function buildWorld(o: { roles: number; mobile: boolean }) {
     ring.position.y = 0.06;
     pin.add(stem, gem, ring);
     gems.push(gem);
-    group.add(pin);
+    pins.add(pin);
   }
+  group.add(pins);
 
   const walker = buildCharacter();
   group.add(walker.root);
-  const walked = { s: WALKER_LEAD, time: 0, moving: 0 };
+  const walked = { s: WALKER_LEAD, time: 0, moving: 0, stride: 0, scroll: 0 };
 
-  // skills wall: the room's diamond panels, at landmark scale
-  const cols = 16;
-  const rows = 8;
-  const end = trailPoint(1, new THREE.Vector3());
-  const wallCenter = new THREE.Vector3(end.x, end.y + 5.4, end.z - 9);
-  const wall = new THREE.InstancedMesh(
-    facetGeometry(1, 0.3, 0.2, 0.14),
-    new THREE.MeshStandardMaterial({ color: 0xe6e6ea, roughness: 0.65, metalness: 0.05, flatShading: true }),
-    cols * rows,
-  );
-  wall.position.copy(wallCenter);
-  wall.frustumCulled = false;
-  group.add(wall);
-  const cells: { x: number; y: number; rot: number; dist: number }[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x = c - (cols - 1) / 2;
-      const y = r - (rows - 1) / 2;
-      cells.push({ x, y, rot: (((c * 7 + r * 13) % 4) * Math.PI) / 2, dist: Math.hypot(x, y) });
-    }
-  }
+  // skills: the tech-stack wall stands over the far end of the lane, like a sun on the horizon
+  const wallCenter = new THREE.Vector3(origin.x, origin.y + 3.7, origin.z - 20);
+  const wall = buildTechWall(o.skills, wallCenter);
+  group.add(wall.group);
+  void document.fonts?.ready.then(() => wall.invalidate());
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.35);
   const sun = new THREE.DirectionalLight(0xffffff, 2.6);
@@ -171,51 +180,53 @@ export function buildWorld(o: { roles: number; mobile: boolean }) {
   glow.position.copy(wallCenter).add(new THREE.Vector3(5, -5, 5));
   group.add(ambient, sun, sun.target, glow);
 
-  const dummy = new THREE.Object3D();
   const ray = new THREE.Raycaster();
   const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -wallCenter.z);
   const hit = new THREE.Vector3();
 
-  function layoutWall(reveal: number, hx: number, hy: number, time: number) {
-    for (let i = 0; i < cells.length; i++) {
-      const c = cells[i];
-      const d = Math.hypot(c.x - hx, c.y - hy);
-      const push =
-        -0.55 * Math.exp((-d * d) / 2.4) + 0.07 * Math.sin(d * 1.9 - time * 2.6) * Math.exp(-d * 0.3);
-      const r = clamp01(reveal - c.dist * 0.16);
-      const e = 1 - Math.pow(1 - r, 3);
-      dummy.position.set(c.x, c.y, push - (1 - e) * 1.5);
-      dummy.rotation.set(0, (1 - e) * Math.PI, c.rot);
-      dummy.scale.setScalar(Math.max(0.001, e));
-      dummy.updateMatrix();
-      wall.setMatrixAt(i, dummy.matrix);
-    }
-    wall.instanceMatrix.needsUpdate = true;
-  }
-  layoutWall(0, 999, 999, 0);
-
   return {
     group,
     wallCenter,
+    /** the walker's feet while on the skills treadmill */
+    origin,
+    /** portrait screens are too narrow for the wall, so they list the skills as text instead */
+    showWall(on: boolean) {
+      wall.group.visible = on;
+    },
     update(time: number, u: number, pointer: THREE.Vector2, camera: THREE.Camera, still: boolean) {
       for (const g of gems) g.rotation.y = time * 0.8;
-
-      // the walker keeps pace with the camera along the trail
-      const s = 0.86 * clamp01(u - 5) + WALKER_LEAD;
-      trailFrame(s, 0, 0, walker.root.position);
-      walker.root.rotation.y = Math.atan2(tangent.x, tangent.z);
       const dt = time - walked.time;
-      const target = Math.abs(s - walked.s) > 1e-5 ? 1 : 0;
-      walked.moving += (target - walked.moving) * (1 - Math.exp(-dt * 7));
       walked.time = time;
+
+      // 0 on the trail, 1 on the treadmill: the contour hills sink and the waves rise
+      const skill = smoother((u - 6) / 0.45);
+      terrainU.uFlat.value = skill;
+      trail.visible = pins.visible = skill < 0.25;
+
+      // the walker keeps pace with the camera along the trail, then walks on the spot
+      // while the wave field rolls past him
+      const s = Math.min(0.86 * clamp01(u - 5) + WALKER_LEAD, TRAIL_END);
+      trailFrame(s, 0, 0, walker.root.position);
+      const heading = Math.atan2(tangent.x, tangent.z);
+      let turn = Math.PI - heading;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      walker.root.rotation.y = heading + turn * skill;
+
+      const step = Math.abs(s - walked.s);
       walked.s = s;
-      walker.pose(s * TRAIL_LENGTH, walked.moving, time);
+      const treadmill = u >= 6 && u < 7.08 ? skill : 0;
+      const target = step > 1e-5 || treadmill > 0.02 ? 1 : 0;
+      walked.moving += (target - walked.moving) * (1 - Math.exp(-dt * 7));
+      walked.stride += step * TRAIL_LENGTH + dt * PACE * treadmill;
+      walked.scroll += dt * PACE * treadmill;
+      walker.pose(walked.stride, walked.moving, time, 1 - skill);
+      waves.update(walked.scroll, time, skill);
 
       if (u < 5.7 || u >= 7.08) return;
       ray.setFromCamera(pointer, camera);
       const ok = !still && ray.ray.intersectPlane(plane, hit);
-      layoutWall(
-        still ? 99 : (u - 6.0) * 3.4,
+      wall.layout(
+        still ? 99 : (u - 6.1) * 5,
         ok ? hit.x - wallCenter.x : 999,
         ok ? hit.y - wallCenter.y : 999,
         time,

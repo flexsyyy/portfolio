@@ -133,6 +133,6 @@ export const content = {
     { category: "ML & data", items: ["PyTorch", "TensorFlow", "Scikit-learn", "Transformers", "NLP", "Pandas"] },
     { category: "LLM & voice AI", items: ["LangChain", "LangGraph", "RAG", "MCP", "LLM evals", "LiveKit", "Whisper"] },
     { category: "Backend", items: ["FastAPI", "Node.js", "Django", "Oracle APEX", "Docker"] },
-    { category: "Data & cloud", items: ["PostgreSQL", "Supabase", "Firebase", "Vertex AI"] },
+    { category: "Data & cloud", items: ["PostgreSQL", "Supabase", "Firebase", "Vertex AI", "Azure"] },
   ] as SkillGroup[],
 };

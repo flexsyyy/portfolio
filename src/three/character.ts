@@ -4,7 +4,8 @@ import * as THREE from "three";
  * A small stylised character (hoodie, swept-up hair, big head) built from
  * smooth primitives. Origin at the feet, facing +z, about 1.3 units tall.
  * `pose(stride, moving, time)` drives the walk: stride is distance walked,
- * moving is 0..1 (0 = standing still).
+ * moving is 0..1 (0 = standing still), glance is how far he turns his head to his right
+ * (towards a camera walking beside him) while walking.
  */
 export function buildCharacter() {
   const root = new THREE.Group();
@@ -115,7 +116,7 @@ export function buildCharacter() {
 
   return {
     root,
-    pose(stride: number, moving: number, time: number) {
+    pose(stride: number, moving: number, time: number, glance = 1) {
       const swing = Math.sin(stride * 5.6) * moving;
       legs[0].rotation.x = swing * 0.75;
       legs[1].rotation.x = -swing * 0.75;
@@ -125,7 +126,7 @@ export function buildCharacter() {
       body.rotation.z = swing * 0.04;
       body.rotation.x = 0.06 * moving;
       // looks around while standing; while walking he glances to his right, where the camera is
-      head.rotation.y = Math.sin(time * 0.55) * 0.5 * (1 - moving * 0.8) - 0.4 * moving;
+      head.rotation.y = Math.sin(time * 0.55) * 0.5 * (1 - moving * 0.8) - 0.4 * moving * glance;
       head.rotation.x = Math.sin(time * 0.8) * 0.05;
       eyes.scale.y = time % 3.7 < 0.12 ? 0.1 : 1;
     },

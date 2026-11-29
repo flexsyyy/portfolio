@@ -144,6 +144,7 @@ export function Portfolio() {
           reducedMotion: reduced,
           mobile,
           roles: experience.length,
+          skills,
           name: content.name,
           tagline: content.tagline,
           email: content.email,

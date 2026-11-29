@@ -11,6 +11,7 @@ export type EngineOptions = {
   reducedMotion: boolean;
   mobile: boolean;
   roles: number;
+  skills: { category: string; items: string[] }[];
   name: string;
   tagline: string;
   email: string;
@@ -53,7 +54,7 @@ export function createEngine(o: EngineOptions): Engine {
   const topo = createTopo();
   const screen = createScreen({ name: o.name, tagline: o.tagline, email: o.email });
   const room = buildRoom(screen.texture, !o.mobile);
-  const world = buildWorld({ roles: o.roles, mobile: o.mobile });
+  const world = buildWorld({ roles: o.roles, mobile: o.mobile, skills: o.skills });
   scene.add(room.group, world.group);
   // soft studio reflections, so bevels and glossy surfaces catch light
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -110,11 +111,11 @@ export function createEngine(o: EngineOptions): Engine {
     );
     targets = [iso.t.clone(), new THREE.Vector3(0.3, 1.05, -1.2), S, S, S];
 
-    const dw = wide ? 4 / TAN / 0.74 : 4 / TAN / 0.5;
-    wallPose.t.copy(world.wallCenter);
-    wallPose.p.copy(world.wallCenter).add(new THREE.Vector3(0, -0.4, dw));
-    const wh = 2 * dw * TAN;
-    shift(wallPose.p, wallPose.t, wide ? wh * aspect * 0.1 : 0, wide ? 0 : wh * 0.2);
+    // third person: low behind the walker, looking down the lane at the wall. Narrow screens
+    // back off so more of the wall fits across.
+    const back = wide ? 9.5 : 14;
+    wallPose.p.copy(world.origin).add(new THREE.Vector3(0, wide ? 2.3 : 3, back));
+    wallPose.t.copy(world.origin).add(new THREE.Vector3(0, wide ? 2.6 : 2.4, -12));
   }
 
   // Walk alongside the walker: the camera tracks him from his right, so he crosses the screen
@@ -191,6 +192,7 @@ export function createEngine(o: EngineOptions): Engine {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     topo.uniforms.uRes.value.set(w, h);
+    world.showWall(aspect >= 1);
     rebuildPath();
   }
 
