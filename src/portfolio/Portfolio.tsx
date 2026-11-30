@@ -358,7 +358,7 @@ export function Portfolio() {
               <p className="eyebrow">
                 <b>03</b> / experience
               </p>
-              <h2>The trail so far.</h2>
+              <h2>Experience trail</h2>
               <ol>
                 {experience.map((r, i) => (
                   <li key={r.role} data-active={i === role}>
@@ -387,7 +387,7 @@ export function Portfolio() {
               <p className="eyebrow">
                 <b>04</b> / skills
               </p>
-              <h2>Tools on the wall.</h2>
+              <h2>Skills and expertise</h2>
               <dl>
                 {skills.map((g) => (
                   <div key={g.category}>

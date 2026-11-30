@@ -21,7 +21,7 @@ export type SkillGroup = { category: string; items: string[] };
 export const content = {
   name: "Talib",
   tagline: "AI engineer building agentic, voice and RAG systems that hold up in production",
-  email: "aqeeb.talib@gmail.com",
+  email: "talibpew@gmail.com",
   socials: [
     { label: "GitHub", url: "https://github.com/flexsyyy" },
     { label: "LinkedIn", url: "https://www.linkedin.com/in/syed-aqeeb-talib" },
