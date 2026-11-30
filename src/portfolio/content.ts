@@ -64,6 +64,7 @@ export const content = {
       details:
         "XGBoost and Scikit-learn forecast material demand and optimise procurement. A modular FastAPI backend pulls live commodity prices, weather and economic indicators from external REST APIs, and Ollama-based reasoning produces explainable procurement recommendations and inventory risk assessments.",
       tags: ["Python", "FastAPI", "XGBoost", "Ollama"],
+      repoUrl: "https://github.com/MohammedAbrar2004/Prisma",
     },
     {
       slug: "bizledger",
@@ -117,7 +118,7 @@ export const content = {
       ],
     },
     {
-      role: "Associate Software Engineer",
+      role: "Associate AI Engineer",
       company: "Soapbox Cloud",
       start: "May 2026",
       end: "now",
