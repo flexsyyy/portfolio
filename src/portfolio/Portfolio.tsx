@@ -430,7 +430,6 @@ export function Portfolio() {
             </div>
             <footer>
               <span>© {new Date().getFullYear()} {content.name}</span>
-              <span>built with three.js</span>
             </footer>
           </div>
         </section>
